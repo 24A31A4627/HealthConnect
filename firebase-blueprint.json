@@ -1,0 +1,218 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user health workspace profile and consent preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "age": {
+          "type": "number"
+        },
+        "gender": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "emergencyRegion": {
+          "type": "string",
+          "enum": ["IN", "US", "UK", "EU"]
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "authProviders": {
+          "type": "array"
+        },
+        "consentAccepted": {
+          "type": "boolean"
+        },
+        "consentAcceptedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "name", "email", "emergencyRegion", "consentAccepted", "createdAt", "updatedAt"]
+    },
+    "HealthRecord": {
+      "title": "HealthRecord",
+      "description": "Saved healthcare module output belonging to a single user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["symptom", "wellness", "fact-check", "pattern-log", "prescription", "doctor-visit"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "payload": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "type", "title", "subtitle", "payload", "createdAt"]
+    },
+    "PatternLog": {
+      "title": "PatternLog",
+      "description": "Daily health tracking entry for sleep, mood, hydration, activity, and symptoms.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "symptoms": {
+          "type": "array"
+        },
+        "sleepHours": {
+          "type": "number"
+        },
+        "moodScore": {
+          "type": "number"
+        },
+        "stressScore": {
+          "type": "number"
+        },
+        "foodSummary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "waterLiters": {
+          "type": "number"
+        },
+        "activityMinutes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "date",
+        "symptoms",
+        "sleepHours",
+        "moodScore",
+        "stressScore",
+        "foodSummary",
+        "waterLiters",
+        "activityMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceNotification": {
+      "title": "WorkspaceNotification",
+      "description": "User-scoped notification entry for workspace activity.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "targetRoute": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "title", "message", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and health storage consent document."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/HealthRecord" },
+      "description": "Private user-scoped health records archive."
+    },
+    "/users/{userId}/patternLogs/{logId}": {
+      "schema": { "$ref": "#/entities/PatternLog" },
+      "description": "Private daily health pattern logs for sleep, mood, stress, food, water, and activity."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/WorkspaceNotification" },
+      "description": "Private workspace notifications for the authenticated user."
+    }
+  }
+}

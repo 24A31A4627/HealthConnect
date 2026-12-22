@@ -1,0 +1,6 @@
+{
+  "name": "DIGITAL HEALTH",
+  "description": "AI-powered healthcare platform uniting symptom guidance, mental wellness, health claim verification, emergency assistance, personal health pattern tracking, prescription understanding, and doctor visit preparation.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

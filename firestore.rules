@@ -1,0 +1,215 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'name', 'email', 'emergencyRegion', 'consentAccepted', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'name', 'email', 'age', 'gender', 'phone', 'authProviders',
+          'emergencyRegion', 'emergencyContactName', 'emergencyContactPhone',
+          'consentAccepted', 'consentAcceptedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('age' in data) || (data.age is number && data.age >= 0 && data.age <= 120))
+        && (!('gender' in data) || (data.gender is string && data.gender.size() <= 40))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('authProviders' in data) || (data.authProviders is list && data.authProviders.size() <= 10 && (data.authProviders.size() == 0 || (data.authProviders[0] is string && data.authProviders[0].size() <= 40))))
+        && data.emergencyRegion in ['IN', 'US', 'UK', 'EU']
+        && (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 120))
+        && (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 40))
+        && data.consentAccepted is bool
+        && (!('consentAcceptedAt' in data) || (data.consentAcceptedAt is string && data.consentAcceptedAt.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: HealthRecord
+    function isValidHealthRecord(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'subtitle', 'payload', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'subtitle', 'payload', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.type in ['symptom', 'wellness', 'fact-check', 'pattern-log', 'prescription', 'doctor-visit']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.subtitle is string && data.subtitle.size() <= 400
+        && data.payload is map
+        && data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: PatternLog
+    function isValidPatternLog(data) {
+      return data.keys().hasAll([
+          'userId', 'date', 'symptoms', 'sleepHours', 'moodScore', 'stressScore',
+          'foodSummary', 'waterLiters', 'activityMinutes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'date', 'symptoms', 'sleepHours', 'moodScore', 'stressScore',
+          'foodSummary', 'waterLiters', 'activityMinutes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.symptoms is list && data.symptoms.size() <= 20
+        && (data.symptoms.size() == 0 || (data.symptoms[0] is string && data.symptoms[0].size() <= 80))
+        && data.sleepHours is number && data.sleepHours >= 0 && data.sleepHours <= 24
+        && data.moodScore is number && data.moodScore >= 1 && data.moodScore <= 10
+        && data.stressScore is number && data.stressScore >= 1 && data.stressScore <= 10
+        && data.foodSummary is string && data.foodSummary.size() <= 500
+        && data.waterLiters is number && data.waterLiters >= 0 && data.waterLiters <= 20
+        && data.activityMinutes is number && data.activityMinutes >= 0 && data.activityMinutes <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WorkspaceNotification
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'title', 'message', 'read', 'targetRoute', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.read is bool
+        && (!('targetRoute' in data) || (data.targetRoute is string && data.targetRoute.size() <= 40))
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerified() && isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'age', 'gender', 'phone', 'authProviders', 'emergencyRegion',
+            'emergencyContactName', 'emergencyContactPhone', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'consentAccepted', 'consentAcceptedAt', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified() && isValidId(userId) && isOwner(userId);
+
+      // Subcollection: Health Records
+      match /records/{recordId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(recordId) && isOwner(userId);
+        allow list: if isVerified() && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isOwner(userId)
+          && isValidHealthRecord(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(recordId) && isOwner(userId);
+      }
+
+      // Subcollection: Daily Health Pattern Logs
+      match /patternLogs/{logId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isVerified() && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidPatternLog(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(logId)
+          && isOwner(userId)
+          && isValidPatternLog(incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'symptoms', 'sleepHours', 'moodScore', 'stressScore',
+            'foodSummary', 'waterLiters', 'activityMinutes', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      // Subcollection: Workspace Notifications
+      match /notifications/{notificationId} {
+        allow get: if isVerified() && isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isVerified() && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId)
+          && isValidNotification(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidId(notificationId)
+          && isOwner(userId)
+          && isValidNotification(incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+        allow delete: if isVerified() && isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+    }
+  }
+}
